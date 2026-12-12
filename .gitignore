@@ -1,0 +1,27 @@
+
+# Python environment
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Private credentials
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Raw and processed datasets
+dataset/raw/
+dataset/processed/
+
+# Trained model files
+models/ann_saved_model/
+models/encoders/
+
+# Temporary files
+*.log
+.DS_Store
+
+# Keras model files
+models/*.keras
