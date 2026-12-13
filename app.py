@@ -4,7 +4,9 @@ import pandas as pd
 import numpy as np
 import tensorflow as tf
 import joblib
+
 from pathlib import Path
+from huggingface_hub import snapshot_download
 
 from database.db_operations import (
     get_available_products,
@@ -18,11 +20,7 @@ from database.db_operations import (
 # 1. PROJECT CONFIGURATION
 # =====================================================
 
-BASE_DIR = Path(__file__).resolve().parent
-
-MODEL_PATH = BASE_DIR / "models" / "ann_saved_model"
-USER_ENCODER_PATH = BASE_DIR / "models" / "encoders" / "user_encoder.pkl"
-ITEM_ENCODER_PATH = BASE_DIR / "models" / "encoders" / "item_encoder.pkl"
+HF_REPO_ID = "Ubaidullah14/personalized-recommendation-ann"
 
 st.set_page_config(
     page_title="LUXE | Personalized Shopping",
@@ -33,16 +31,38 @@ st.set_page_config(
 
 
 # =====================================================
-# 2. LOAD ANN MODEL AND ENCODERS
+# 2. LOAD ANN MODEL AND ENCODERS FROM HUGGING FACE
 # =====================================================
 
 @st.cache_resource
 def load_model():
 
-    model = tf.saved_model.load(str(MODEL_PATH))
+    repo_path = snapshot_download(
+        repo_id=HF_REPO_ID,
+        repo_type="model",
+        token=st.secrets["HF_TOKEN"],
+        allow_patterns=[
+            "models/ann_saved_model/**",
+            "models/encoders/**"
+        ]
+    )
 
-    user_encoder = joblib.load(USER_ENCODER_PATH)
-    item_encoder = joblib.load(ITEM_ENCODER_PATH)
+    repo_path = Path(repo_path)
+
+    model_path = repo_path / "models" / "ann_saved_model"
+
+    user_encoder_path = (
+        repo_path / "models" / "encoders" / "user_encoder.pkl"
+    )
+
+    item_encoder_path = (
+        repo_path / "models" / "encoders" / "item_encoder.pkl"
+    )
+
+    model = tf.saved_model.load(str(model_path))
+
+    user_encoder = joblib.load(user_encoder_path)
+    item_encoder = joblib.load(item_encoder_path)
 
     user_map = {
         int(raw_id): index
@@ -96,23 +116,19 @@ def recommend_products(customer_id, top_n=10):
 
     customer_id = int(customer_id)
 
-    # Check customer in trained model
     if customer_id not in user_map:
         return pd.DataFrame()
 
     user_id = user_map[customer_id]
 
-    # Get previous interactions from MySQL
     interacted = set(
         get_customer_interactions(customer_id)
     )
 
-    # Exclude previously interacted products
     candidates = products[
         ~products["itemid"].isin(interacted)
     ].copy()
 
-    # Encode product IDs
     candidates["encoded_id"] = candidates["itemid"].map(item_map)
 
     candidates = candidates.dropna(
@@ -128,7 +144,6 @@ def recommend_products(customer_id, top_n=10):
 
     scores = []
 
-    # ANN predictions in batches
     for start in range(0, len(product_ids), 4096):
 
         batch = product_ids[start:start + 4096]
@@ -153,7 +168,6 @@ def recommend_products(customer_id, top_n=10):
 
     candidates["preference_score"] = scores
 
-    # Select highest-scoring products
     result = (
         candidates.sort_values(
             "preference_score",
@@ -163,7 +177,6 @@ def recommend_products(customer_id, top_n=10):
         .reset_index(drop=True)
     )
 
-    # Prepare records for MySQL
     recommendation_data = list(
         zip(
             result["itemid"],
@@ -171,7 +184,6 @@ def recommend_products(customer_id, top_n=10):
         )
     )
 
-    # Save recommendations in database
     if not result.empty:
 
         save_recommendations(
@@ -425,7 +437,6 @@ if submitted:
                 f"**{len(recommendations)} products displayed**"
             )
 
-            # Display products in two columns
             for start in range(0, len(recommendations), 2):
 
                 columns = st.columns(2)
@@ -573,6 +584,7 @@ customer preferences from historical shopping interactions.
 - MySQL Database
 - Streamlit
 - Pandas and NumPy
+- Hugging Face Hub
 
 ### How It Works
 

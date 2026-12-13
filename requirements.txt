@@ -159,3 +159,4 @@ websockets==16.1.1
 Werkzeug==3.1.9
 widgetsnbextension==4.0.16
 wrapt==2.5.2
+huggingface_hub
